@@ -30,9 +30,12 @@ end
     - `:report` calls `on_untrusted` and runs the document
     - `:enforce` calls `on_untrusted` and returns an error in place of running the document
 - `store:` (required): an object whose `include?(digest)` says whether a digest is trusted, such as a `Set` of digests or a `ManifestStore`
+- `skip:`: `->(query) { ... }`, returning true to leave the query unchecked, in any mode
+    - For example, `->(query) { query.context[:current_user]&.staff? }` lets your staff send any document
+    - The store is not looked up and `on_untrusted` is not called for a skipped query
 - `on_untrusted:`: `->(query, digest) { ... }`, called for each untrusted document, for example to log it
 
-Errors raised by the store or by `on_untrusted` are not rescued, so that nothing runs unchecked.
+Errors raised by `skip`, the store or `on_untrusted` are not rescued, so that nothing runs unchecked.
 
 In `:enforce` mode an untrusted document gets this response:
 

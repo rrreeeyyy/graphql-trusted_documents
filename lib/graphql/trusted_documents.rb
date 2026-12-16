@@ -27,6 +27,7 @@ module GraphQL
     #
     # - mode: one of MODES
     # - store: an object whose `include?(digest)` says whether a digest is trusted
+    # - skip: `->(query) { ... }`, returning true to leave the query unchecked, in any mode
     # - on_untrusted: `->(query, digest) { ... }`, called for each untrusted document.
     #   Raising a GraphQL::ExecutionError from it rejects the document with that error, in any mode.
     def self.use(schema, **)

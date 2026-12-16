@@ -232,7 +232,8 @@ RSpec.describe GraphQL::TrustedDocuments do
     end
 
     it "rejects skip without call" do
-      expect { build_schema(mode: :report, store:, skip: true) }.to raise_error(ArgumentError, "skip must respond to call")
+      expect { build_schema(mode: :report, store:, skip: true) }
+        .to raise_error(ArgumentError, "skip must respond to call")
     end
   end
 end
