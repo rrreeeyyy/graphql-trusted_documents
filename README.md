@@ -1,2 +1,84 @@
 # graphql-trusted_documents
-Trusted documents (persisted query allowlist) for graphql-ruby
+
+A [graphql-ruby](https://graphql-ruby.org/) plugin that reports or rejects GraphQL documents that are not in your list of [trusted documents](https://graphql.org/learn/security/#trusted-documents).
+
+Trusted documents are the documents your own clients send, decided when the clients are built. Accepting only those keeps arbitrary queries, such as deeply nested ones, away from your schema.
+
+This is not automatic persisted queries (APQ). APQ registers any document a client sends, so it does not protect anything.
+
+## Installation
+
+```ruby
+gem "graphql-trusted_documents"
+```
+
+## Usage
+
+```ruby
+class MySchema < GraphQL::Schema
+  use GraphQL::TrustedDocuments,
+    mode: :report,
+    store: GraphQL::TrustedDocuments::ManifestStore.load("persisted-query-manifest.json"),
+    on_untrusted: ->(query, digest) { Rails.logger.warn("untrusted document #{digest} (#{query.operation_name})") }
+end
+```
+
+### Options
+
+- `mode:` (required)
+    - `:off` checks nothing
+    - `:report` calls `on_untrusted` and runs the document
+    - `:enforce` calls `on_untrusted` and returns an error in place of running the document
+- `store:` (required): an object whose `include?(digest)` says whether a digest is trusted, such as a `Set` of digests or a `ManifestStore`
+- `skip:`: `->(query) { ... }`, returning true to leave the query unchecked
+- `on_untrusted:`: `->(query, digest) { ... }`, called for each untrusted document
+- `on_error:`: `->(error, query) { ... }`, called in `:report` mode when the store or `on_untrusted` raises
+    - Without it the error is raised
+    - In `:enforce` mode the error is always raised, so that nothing runs unchecked
+
+In `:enforce` mode an untrusted document gets this response:
+
+```json
+{
+  "errors": [
+    {
+      "message": "This document is not in the trusted documents",
+      "extensions": { "code": "UNTRUSTED_DOCUMENT" }
+    }
+  ]
+}
+```
+
+A document that does not parse is left to graphql-ruby, which returns its own error.
+
+### Digests
+
+`GraphQL::TrustedDocuments.digest(document)` returns the SHA-256 of the document as printed by graphql-ruby, with its definitions sorted by kind and name. Whitespace, comments, commas and the order of definitions do not change it.
+
+Your own store can keep these digests, for example in a database table that your clients' deploy jobs register their documents into.
+
+### Apollo persisted query manifests
+
+`ManifestStore` reads the manifests made by [`@apollo/generate-persisted-query-manifest`](https://www.npmjs.com/package/@apollo/generate-persisted-query-manifest).
+
+```ruby
+GraphQL::TrustedDocuments::ManifestStore.load("web.json", "ios.json")
+```
+
+It computes the digests from each operation's `body`. It does not use Apollo's operation `id`, which is the SHA-256 of the body as printed by graphql-js.
+
+## Limitations
+
+- The client still sends the whole document. Requests that send only a hash (`extensions.persistedQuery`) are not supported yet.
+- Trusted documents do not limit the variables of a trusted document, such as a large page size. Limit those in your schema.
+
+## Development
+
+```bash
+bin/setup
+bundle exec rake
+```
+
+## License
+
+The gem is available as open source under the terms of the [MIT License](LICENSE).

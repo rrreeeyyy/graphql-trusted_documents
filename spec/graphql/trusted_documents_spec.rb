@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "set"
-
 RSpec.describe GraphQL::TrustedDocuments do
   let(:query_type) do
     Class.new(GraphQL::Schema::Object) do
@@ -138,7 +136,11 @@ RSpec.describe GraphQL::TrustedDocuments do
 
       it "runs the document and passes the error to on_error" do
         errors = []
-        schema = build_schema(mode: :report, store: failing_store, on_error: ->(error, query) { errors << [error.message, query.operation_name] })
+        schema = build_schema(
+          mode: :report,
+          store: failing_store,
+          on_error: ->(error, query) { errors << [error.message, query.operation_name] }
+        )
 
         result = schema.execute(trusted_query)
 

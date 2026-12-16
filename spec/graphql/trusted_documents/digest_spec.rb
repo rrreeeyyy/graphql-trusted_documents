@@ -22,15 +22,18 @@ RSpec.describe GraphQL::TrustedDocuments, ".digest" do
   end
 
   it "differs when the selections differ" do
-    expect(described_class.digest("query Greeting { greeting }")).not_to eq described_class.digest("query Greeting { greeting __typename }")
+    expect(described_class.digest("query Greeting { greeting }"))
+      .not_to eq described_class.digest("query Greeting { greeting __typename }")
   end
 
   it "differs when the operation name differs" do
-    expect(described_class.digest("query Greeting { greeting }")).not_to eq described_class.digest("query Hello { greeting }")
+    expect(described_class.digest("query Greeting { greeting }"))
+      .not_to eq described_class.digest("query Hello { greeting }")
   end
 
   it "accepts a parsed document" do
-    expect(described_class.digest(GraphQL.parse("query Greeting { greeting }"))).to eq described_class.digest("query Greeting { greeting }")
+    expect(described_class.digest(GraphQL.parse("query Greeting { greeting }")))
+      .to eq described_class.digest("query Greeting { greeting }")
   end
 
   it "raises GraphQL::ParseError for a document that does not parse" do

@@ -8,7 +8,8 @@ Gem::Specification.new do |spec|
   spec.authors = ["Topotal"]
 
   spec.summary = "Trusted documents (a persisted query allowlist) for graphql-ruby"
-  spec.description = "A graphql-ruby plugin that reports or rejects GraphQL documents that are not in your list of trusted documents."
+  spec.description = "A graphql-ruby plugin that reports or rejects GraphQL documents " \
+                     "that are not in your list of trusted documents."
   spec.homepage = "https://github.com/topotal/graphql-trusted_documents"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2.0"
