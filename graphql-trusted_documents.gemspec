@@ -5,12 +5,12 @@ require_relative "lib/graphql/trusted_documents/version"
 Gem::Specification.new do |spec|
   spec.name = "graphql-trusted_documents"
   spec.version = GraphQL::TrustedDocuments::VERSION
-  spec.authors = ["Topotal"]
+  spec.authors = ["rrreeeyyy"]
 
   spec.summary = "Trusted documents (a persisted query allowlist) for graphql-ruby"
   spec.description = "A graphql-ruby plugin that reports or rejects GraphQL documents " \
                      "that are not in your list of trusted documents."
-  spec.homepage = "https://github.com/topotal/graphql-trusted_documents"
+  spec.homepage = "https://github.com/rrreeeyyy/graphql-trusted_documents"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2.0"
   spec.metadata["homepage_uri"] = spec.homepage
