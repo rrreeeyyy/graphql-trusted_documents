@@ -30,11 +30,9 @@ end
     - `:report` calls `on_untrusted` and runs the document
     - `:enforce` calls `on_untrusted` and returns an error in place of running the document
 - `store:` (required): an object whose `include?(digest)` says whether a digest is trusted, such as a `Set` of digests or a `ManifestStore`
-- `skip:`: `->(query) { ... }`, returning true to leave the query unchecked
-- `on_untrusted:`: `->(query, digest) { ... }`, called for each untrusted document
-- `on_error:`: `->(error, query) { ... }`, called in `:report` mode when the store or `on_untrusted` raises
-    - Without it the error is raised
-    - In `:enforce` mode the error is always raised, so that nothing runs unchecked
+- `on_untrusted:`: `->(query, digest) { ... }`, called for each untrusted document, for example to log it
+
+Errors raised by the store or by `on_untrusted` are not rescued, so that nothing runs unchecked.
 
 In `:enforce` mode an untrusted document gets this response:
 
@@ -50,6 +48,24 @@ In `:enforce` mode an untrusted document gets this response:
 ```
 
 A document that does not parse is left to graphql-ruby, which returns its own error.
+
+### Changing the error, or rejecting some documents early
+
+Raise a `GraphQL::ExecutionError` from `on_untrusted` to reject the document with that error. It works in any mode, as a resolver's `GraphQL::ExecutionError` does.
+
+```ruby
+use GraphQL::TrustedDocuments,
+  mode: :report,
+  store: store,
+  on_untrusted: lambda { |query, digest|
+    Rails.logger.warn("untrusted document #{digest}")
+    if query.context[:current_organization]&.enforce_trusted_documents?
+      raise GraphQL::ExecutionError.new("Not allowed", extensions: { "code" => "FORBIDDEN_DOCUMENT" })
+    end
+  }
+```
+
+Use `mode:` to turn rejection on and off. Raising is for a custom error, or for rejecting some documents before you switch to `:enforce`.
 
 ### Digests
 

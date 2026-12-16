@@ -202,7 +202,8 @@ RSpec.describe GraphQL::TrustedDocuments do
     end
 
     it "rejects on_untrusted without call" do
-      expect { build_schema(mode: :report, store:, on_untrusted: "log it") }.to raise_error(ArgumentError, /on_untrusted/)
+      expect { build_schema(mode: :report, store:, on_untrusted: "log it") }
+        .to raise_error(ArgumentError, /on_untrusted/)
     end
   end
 end
