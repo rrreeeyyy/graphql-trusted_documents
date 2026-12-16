@@ -72,14 +72,19 @@ It computes the digests from each operation's `body`. It does not use Apollo's o
 When your clients deploy on their own schedule, they can add their manifests somewhere your server reads, such as a private S3 bucket. `ReloadingStore` loads them with a block, and loads them again when it sees an unknown digest.
 
 ```ruby
-store = GraphQL::TrustedDocuments::ReloadingStore.new(min_interval: 10) do
+store = GraphQL::TrustedDocuments::ReloadingStore.new(
+  min_interval: 10,
+  on_load_error: ->(error) { Sentry.capture_exception(error) }
+) do
   GraphQL::TrustedDocuments::ManifestStore.new(*fetch_manifests_from_your_bucket)
 end
 ```
 
 - It loads on the first lookup, not when it is built
 - It waits `min_interval` seconds between loads, so a flood of unknown digests cannot make it load over and over
-- When the block raises, the error is raised and the documents loaded before are kept
+- When the block raises, it keeps the documents it loaded before, or none if it has never loaded
+    - With `on_load_error:`, the error goes to it and lookups go on
+    - Without it, the error is raised
 
 ## Limitations
 
