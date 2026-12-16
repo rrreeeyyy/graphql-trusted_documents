@@ -92,15 +92,38 @@ RSpec.describe GraphQL::TrustedDocuments do
       expect { schema.execute(trusted_query) }.to raise_error(IOError, "store is down")
     end
 
-    context "when skip returns true" do
-      let(:schema) { build_schema(mode: :enforce, store:, on_untrusted:, skip: ->(query) { query.context[:internal] }) }
-
-      it "runs an untrusted document without checking it" do
-        result = schema.execute(untrusted_query, context: { internal: true })
-
-        expect(result.to_h["data"]).to eq("greeting" => "hello", "__typename" => "Query")
-        expect(untrusted_calls).to be_empty
+    context "when on_untrusted raises a GraphQL::ExecutionError" do
+      let(:schema) do
+        build_schema(
+          mode: :enforce,
+          store:,
+          on_untrusted: lambda { |query, digest|
+            raise GraphQL::ExecutionError.new(
+              "#{query.operation_name} is not allowed",
+              extensions: { "code" => "FORBIDDEN_DOCUMENT", "digest" => digest }
+            )
+          }
+        )
       end
+
+      it "returns that error in place of the default one" do
+        result = schema.execute(untrusted_query)
+
+        expect(result.to_h).to eq(
+          "errors" => [
+            {
+              "message" => "Other is not allowed",
+              "extensions" => { "code" => "FORBIDDEN_DOCUMENT", "digest" => described_class.digest(untrusted_query) }
+            }
+          ]
+        )
+      end
+    end
+
+    it "raises when on_untrusted raises any other error" do
+      schema = build_schema(mode: :enforce, store:, on_untrusted: ->(_query, _digest) { raise "reporter is down" })
+
+      expect { schema.execute(untrusted_query) }.to raise_error(RuntimeError, "reporter is down")
     end
   end
 
@@ -125,51 +148,32 @@ RSpec.describe GraphQL::TrustedDocuments do
       expect(untrusted_calls).to be_empty
     end
 
-    context "when the store raises" do
-      let(:failing_store) do
-        Object.new.tap do |store|
-          def store.include?(_digest)
-            raise IOError, "store is down"
-          end
-        end
-      end
+    it "rejects an untrusted document with the error on_untrusted raises" do
+      schema = build_schema(
+        mode: :report,
+        store:,
+        on_untrusted: ->(_query, _digest) { raise GraphQL::ExecutionError, "Not allowed yet" }
+      )
 
-      it "runs the document and passes the error to on_error" do
-        errors = []
-        schema = build_schema(
-          mode: :report,
-          store: failing_store,
-          on_error: ->(error, query) { errors << [error.message, query.operation_name] }
-        )
+      result = schema.execute(untrusted_query)
 
-        result = schema.execute(trusted_query)
-
-        expect(result.to_h).to eq("data" => { "greeting" => "hello" })
-        expect(errors).to eq [["store is down", "Greeting"]]
-      end
-
-      it "raises when on_error is not given" do
-        schema = build_schema(mode: :report, store: failing_store)
-
-        expect { schema.execute(trusted_query) }.to raise_error(IOError, "store is down")
-      end
+      expect(result.to_h).to eq("errors" => [{ "message" => "Not allowed yet" }])
     end
 
-    context "when on_untrusted raises" do
-      it "runs the document and passes the error to on_error" do
-        errors = []
-        schema = build_schema(
-          mode: :report,
-          store:,
-          on_untrusted: ->(_query, _digest) { raise "reporter is down" },
-          on_error: ->(error, _query) { errors << error.message }
-        )
+    it "raises when on_untrusted raises any other error" do
+      schema = build_schema(mode: :report, store:, on_untrusted: ->(_query, _digest) { raise "reporter is down" })
 
-        result = schema.execute(untrusted_query)
+      expect { schema.execute(untrusted_query) }.to raise_error(RuntimeError, "reporter is down")
+    end
 
-        expect(result.to_h["data"]).to eq("greeting" => "hello", "__typename" => "Query")
-        expect(errors).to eq ["reporter is down"]
+    it "raises when the store raises" do
+      failing_store = Object.new
+      def failing_store.include?(_digest)
+        raise IOError, "store is down"
       end
+      schema = build_schema(mode: :report, store: failing_store)
+
+      expect { schema.execute(trusted_query) }.to raise_error(IOError, "store is down")
     end
   end
 
@@ -195,6 +199,10 @@ RSpec.describe GraphQL::TrustedDocuments do
 
     it "rejects a store without include?" do
       expect { build_schema(mode: :report, store: Object.new) }.to raise_error(ArgumentError, /include\?/)
+    end
+
+    it "rejects on_untrusted without call" do
+      expect { build_schema(mode: :report, store:, on_untrusted: "log it") }.to raise_error(ArgumentError, /on_untrusted/)
     end
   end
 end
