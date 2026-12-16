@@ -7,6 +7,7 @@ require_relative "trusted_documents/untrusted_document_error"
 require_relative "trusted_documents/check"
 require_relative "trusted_documents/trace"
 require_relative "trusted_documents/manifest_store"
+require_relative "trusted_documents/reloading_store"
 
 module GraphQL
   # Reports or rejects GraphQL documents that are not in a list of trusted documents.

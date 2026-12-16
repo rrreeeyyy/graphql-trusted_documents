@@ -67,6 +67,20 @@ GraphQL::TrustedDocuments::ManifestStore.load("web.json", "ios.json")
 
 It computes the digests from each operation's `body`. It does not use Apollo's operation `id`, which is the SHA-256 of the body as printed by graphql-js.
 
+### Picking up new documents without a restart
+
+When your clients deploy on their own schedule, they can add their manifests somewhere your server reads, such as a private S3 bucket. `ReloadingStore` loads them with a block, and loads them again when it sees an unknown digest.
+
+```ruby
+store = GraphQL::TrustedDocuments::ReloadingStore.new(min_interval: 10) do
+  GraphQL::TrustedDocuments::ManifestStore.new(*fetch_manifests_from_your_bucket)
+end
+```
+
+- It loads on the first lookup, not when it is built
+- It waits `min_interval` seconds between loads, so a flood of unknown digests cannot make it load over and over
+- When the block raises, the error is raised and the documents loaded before are kept
+
 ## Limitations
 
 - The client still sends the whole document. Requests that send only a hash (`extensions.persistedQuery`) are not supported yet.
