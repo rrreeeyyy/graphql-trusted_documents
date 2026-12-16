@@ -125,6 +125,31 @@ RSpec.describe GraphQL::TrustedDocuments do
 
       expect { schema.execute(untrusted_query) }.to raise_error(RuntimeError, "reporter is down")
     end
+
+    context "when skip is given" do
+      let(:unused_store) do
+        Object.new.tap do |store|
+          def store.include?(_digest)
+            raise "the store must not be used"
+          end
+        end
+      end
+      let(:schema) do
+        build_schema(mode: :enforce, store: unused_store, on_untrusted:, skip: ->(query) { query.context[:internal] })
+      end
+
+      it "runs an untrusted document without checking it when skip returns true" do
+        result = schema.execute(untrusted_query, context: { internal: true })
+
+        expect(result.to_h).to eq("data" => { "greeting" => "hello", "__typename" => "Query" })
+        expect(untrusted_calls).to be_empty
+      end
+
+      it "checks the document when skip returns false" do
+        expect { schema.execute(untrusted_query, context: { internal: false }) }
+          .to raise_error(RuntimeError, "the store must not be used")
+      end
+    end
   end
 
   describe "mode: :report" do
@@ -204,6 +229,10 @@ RSpec.describe GraphQL::TrustedDocuments do
     it "rejects on_untrusted without call" do
       expect { build_schema(mode: :report, store:, on_untrusted: "log it") }
         .to raise_error(ArgumentError, /on_untrusted/)
+    end
+
+    it "rejects skip without call" do
+      expect { build_schema(mode: :report, store:, skip: true) }.to raise_error(ArgumentError, "skip must respond to call")
     end
   end
 end
