@@ -96,6 +96,51 @@ RSpec.describe GraphQL::TrustedDocuments::ReloadingStore do
     end
   end
 
+  context "when the loader raises and on_load_error is given" do
+    let(:failing) { [false] }
+    let(:load_errors) { [] }
+    let(:store) do
+      described_class.new(min_interval: 10, clock:, on_load_error: ->(error) { load_errors << error.message }) do
+        loads << now.first
+        raise IOError, "bucket is down" if failing.first
+
+        Set.new(digests)
+      end
+    end
+
+    it "passes the error to on_load_error instead of raising it" do
+      failing[0] = true
+
+      expect(store.include?("first")).to be false
+      expect(load_errors).to eq ["bucket is down"]
+    end
+
+    it "keeps the documents it loaded before" do
+      store.include?("first")
+      failing[0] = true
+      advance(10)
+
+      expect(store.include?("second")).to be false
+      expect(store.include?("first")).to be true
+      expect(load_errors).to eq ["bucket is down"]
+    end
+
+    it "loads again once min_interval has passed" do
+      failing[0] = true
+      store.include?("first")
+      failing[0] = false
+      advance(10)
+
+      expect(store.include?("first")).to be true
+      expect(loads).to eq [0.0, 10.0]
+    end
+  end
+
+  it "rejects on_load_error without call" do
+    expect { described_class.new(min_interval: 10, on_load_error: "log it") { Set.new } }
+      .to raise_error(ArgumentError, /on_load_error/)
+  end
+
   it "reloads once when many threads look up unknown digests at the same time" do
     store.include?("first")
     advance(10)

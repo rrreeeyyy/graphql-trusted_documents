@@ -14,10 +14,10 @@ module GraphQL
     class ReloadingStore
       MONOTONIC_CLOCK = -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }
 
-      def initialize(min_interval:, clock: MONOTONIC_CLOCK, &loader)
-        raise ArgumentError, "ReloadingStore needs a block that loads the trusted documents" unless loader
-
+      def initialize(min_interval:, on_load_error: nil, clock: MONOTONIC_CLOCK, &loader)
+        validate(loader, on_load_error)
         @min_interval = min_interval
+        @on_load_error = on_load_error
         @clock = clock
         @loader = loader
         @mutex = Mutex.new
@@ -25,7 +25,8 @@ module GraphQL
         @attempted_at = nil
       end
 
-      # Loads on the first call. When the block raises, the error is raised and the documents loaded before are kept.
+      # Loads on the first call. When the block raises, the documents loaded before are kept (none on the first load),
+      # and the error goes to on_load_error, or is raised without it.
       def include?(digest)
         return true if @store&.include?(digest)
 
@@ -35,14 +36,29 @@ module GraphQL
 
       private
 
+      def validate(loader, on_load_error)
+        raise ArgumentError, "ReloadingStore needs a block that loads the trusted documents" unless loader
+        return if on_load_error.nil? || on_load_error.respond_to?(:call)
+
+        raise ArgumentError, "on_load_error must respond to call"
+      end
+
       def reload_if_due
         @mutex.synchronize do
           # Another thread may have loaded while this one waited for the lock
           return unless due?
 
           @attempted_at = @clock.call
-          @store = @loader.call
+          load
         end
+      end
+
+      def load
+        @store = @loader.call
+      rescue StandardError => e
+        raise if @on_load_error.nil?
+
+        @on_load_error.call(e)
       end
 
       def due?
