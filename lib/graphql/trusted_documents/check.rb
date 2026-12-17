@@ -4,33 +4,44 @@ module GraphQL
   module TrustedDocuments
     # Checks one query against the store. Built once by TrustedDocuments.use and shared by every request.
     class Check
-      def initialize(mode:, store:, skip: nil, on_untrusted: nil, on_error: nil)
-        unless MODES.include?(mode)
-          raise ArgumentError, "Unknown mode: #{mode.inspect} (expected one of #{MODES.map(&:inspect).join(", ")})"
-        end
-        raise ArgumentError, "store must respond to include?" unless store.respond_to?(:include?)
-
+      def initialize(mode:, store:, skip: nil, on_untrusted: nil)
+        validate(mode, store, skip:, on_untrusted:)
         @mode = mode
         @store = store
         @skip = skip
         @on_untrusted = on_untrusted
-        @on_error = on_error
         freeze
       end
 
+      # Errors from skip, the store and on_untrusted are raised, except a GraphQL::ExecutionError from on_untrusted,
+      # which rejects the document with that error.
       def call(query)
         return unless check?(query)
 
         digest = untrusted_digest(query)
         return if digest.nil?
 
+        begin
+          @on_untrusted&.call(query, digest)
+        rescue GraphQL::ExecutionError => e
+          return query.context.add_error(e)
+        end
+
         query.context.add_error(UntrustedDocumentError.new) if @mode == :enforce
-        @on_untrusted&.call(query, digest)
-      rescue StandardError => e
-        handle_error(e, query)
       end
 
       private
+
+      def validate(mode, store, **callables)
+        unless MODES.include?(mode)
+          raise ArgumentError, "Unknown mode: #{mode.inspect} (expected one of #{MODES.map(&:inspect).join(", ")})"
+        end
+        raise ArgumentError, "store must respond to include?" unless store.respond_to?(:include?)
+
+        callables.each do |name, callable|
+          raise ArgumentError, "#{name} must respond to call" unless callable.nil? || callable.respond_to?(:call)
+        end
+      end
 
       def check?(query)
         # A partial runs part of a query that was already checked
@@ -45,13 +56,6 @@ module GraphQL
 
         digest = TrustedDocuments.digest(document)
         digest unless @store.include?(digest)
-      end
-
-      # In enforce mode an error must not let the document run unchecked, so it is raised.
-      def handle_error(error, query)
-        raise error if @mode == :enforce || @on_error.nil?
-
-        @on_error.call(error, query)
       end
     end
   end
